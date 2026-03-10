@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mapa Oficial Parque Collico — Valdivia</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f6f8f5;
+      --panel: rgba(255,255,255,0.92);
+      --line: #d6ddd2;
+      --text: #152018;
+      --muted: #5f6d61;
+      --brand: #1f3a28;
+      --brand-2: #49624b;
+      --chip: #eef3ee;
+      --shadow: 0 10px 30px rgba(0,0,0,.10);
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: var(--text); background: var(--bg); }
+    #app { height: 100%; display: grid; grid-template-rows: auto 1fr; }
+    header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      display:flex;
+      gap:12px;
+      align-items:center;
+      background: rgba(246,248,245,.94);
+      backdrop-filter: blur(10px);
+      flex-wrap: wrap;
+    }
+    .brand-block { display:flex; flex-direction:column; gap:2px; min-width: 220px; }
+    h1 { font-size: 15px; margin: 0; letter-spacing: .2px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--muted); }
+    .pill {
+      font-size: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px;
+      background: var(--chip); color: var(--brand);
+    }
+    .controls { display:flex; gap:8px; flex-wrap:wrap; }
+    button, .ghost-link {
+      font-size:12px; padding:8px 11px; border:1px solid #c9d2c8; border-radius:12px;
+      background:white; cursor:pointer; color: var(--text); text-decoration:none;
+      transition: transform .08s ease, border-color .2s ease, background .2s ease;
+    }
+    button:hover, .ghost-link:hover { transform: translateY(-1px); border-color: var(--brand-2); }
+    button.active { border-color: var(--brand); background: var(--chip); }
+    .legend { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    #map-wrap { position: relative; min-height: 0; }
+    #map { width: 100%; height: 100%; }
+    .overlay-card {
+      position:absolute; left:14px; bottom:14px; z-index:5; width:min(360px, calc(100% - 28px));
+      background: var(--panel); border: 1px solid rgba(214,221,210,.9); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 12px 12px 10px;
+    }
+    .overlay-title { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+    .overlay-text { font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .overlay-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .mini { font-size:11px; color: var(--muted); margin-top: 8px; }
+    .maplibregl-popup-content {
+      border-radius: 14px; box-shadow: 0 12px 30px rgba(0,0,0,.12); padding: 12px 12px 10px;
+      min-width: 220px;
+    }
+    .popup-title { font-weight: 700; font-size: 14px; margin-bottom: 3px; }
+    .popup-sub { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .popup-row { display:flex; gap:8px; font-size:12px; margin: 4px 0; }
+    .popup-row b { min-width: 92px; color: var(--brand); }
+    .popup-actions { display:flex; gap:8px; flex-wrap: wrap; margin-top: 10px; }
+    .cta {
+      background: var(--brand); color: white; border-color: var(--brand); text-decoration:none;
+    }
+    .cta:hover { background: #274a32; border-color: #274a32; }
+    @media (max-width: 760px) {
+      header { align-items:flex-start; }
+      .legend { margin-left:0; }
+      .overlay-card { width: calc(100% - 20px); left: 10px; bottom: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand-block">
+        <h1>Mapa Oficial Parque Collico</h1>
+        <div class="sub">Valdivia · navegación territorial y puntos clave del parque</div>
+      </div>
+      <span class="pill">QR + georreferenciación</span>
+      <div class="controls">
+        <button id="btnReset" class="active">Ver parque completo</button>
+        <button id="btnZones" class="active">Zonas</button>
+        <button id="btnTrails" class="active">Senderos</button>
+        <button id="btnPoi" class="active">POIs</button>
+      </div>
+      <div class="legend">
+        <span class="pill">Verde / Azul / Negro</span>
+        <span class="pill">Ubicación en tiempo real</span>
+      </div>
+    </header>
+
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div class="overlay-card" id="welcomeCard">
+        <div class="overlay-title">Bienvenido al mapa del parque</div>
+        <div class="overlay-text">Activa tu GPS para ver tu ubicación en terreno. También puedes abrir el mapa desde un QR específico para ir directo a un acceso, sendero o punto de interés.</div>
+        <div class="overlay-actions">
+          <button id="btnGps" class="cta">Activar GPS</button>
+          <button id="btnCloseCard">Entendido</button>
+        </div>
+        <div class="mini">Parámetros disponibles: <b>?trail=</b>, <b>?zone=</b>, <b>?poi=</b></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+    const PARK = "collico-valdivia";
+    const DATA_BASE = `./data/parks/${PARK}`;
+    const ACCESS_COORDS = [-73.2033862, -39.8187502];
+    const INITIAL_CENTER = [-73.2031, -39.8184];
+    const INITIAL_ZOOM = 13.7;
+    const params = new URLSearchParams(window.location.search);
+
+    const map = new maplibregl.Map({
+      container: "map",
+      style: {
+        version: 8,
+        sources: {
+          osm: {
+            type: "raster",
+            tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+            tileSize: 256,
+            attribution: "&copy; OpenStreetMap contributors"
+          }
+        },
+        layers: [{ id: "osm", type: "raster", source: "osm" }]
+      },
+      center: INITIAL_CENTER,
+      zoom: INITIAL_ZOOM
+    });
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+
+    const geolocate = new maplibregl.GeolocateControl({
+      positionOptions: { enableHighAccuracy: true },
+      trackUserLocation: true,
+      showUserHeading: true,
+      showAccuracyCircle: true
+    });
+    map.addControl(geolocate, "top-right");
+
+    async function loadGeoJSON(path) {
+      const res = await fetch(path);
+      if (!res.ok) throw new Error(`No se pudo cargar ${path}`);
+      return await res.json();
+    }
+
+    function fitTo(fc, padding = 50) {
+      const bbox = [Infinity, Infinity, -Infinity, -Infinity];
+      fc.features.forEach(f => {
+        const g = f.geometry;
+        const coords = (g.type === "Point") ? [g.coordinates] :
+                       (g.type === "LineString") ? g.coordinates :
+                       (g.type === "Polygon") ? g.coordinates.flat() : [];
+        coords.forEach(([x,y]) => {
+          bbox[0] = Math.min(bbox[0], x);
+          bbox[1] = Math.min(bbox[1], y);
+          bbox[2] = Math.max(bbox[2], x);
+          bbox[3] = Math.max(bbox[3], y);
+        });
+      });
+      if (isFinite(bbox[0])) map.fitBounds([[bbox[0], bbox[1]],[bbox[2], bbox[3]]], { padding });
+    }
+
+    function midpointFromLineString(coords = []) {
+      if (!coords.length) return ACCESS_COORDS;
+      return coords[Math.floor(coords.length / 2)];
+    }
+
+    function toGoogleMapsLink(coords) {
+      const [lng, lat] = coords;
+      return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+    }
+
+    function trailColorExpr(getExpr) {
+      return [
+        "match",
+        getExpr,
+        "rojo", "#ef4444",
+        "verde", "#22c55e",
+        "naranja", "#f97316",
+        "cyan", "#06b6d4",
+        "magenta", "#d946ef",
+        "amarillo", "#eab308",
+        "#111827"
+      ];
+    }
+
+    function zoneColorExpr() {
+      return [
+        "match",
+        ["get", "zone_type"],
+        "parking", "#0ea5e9",
+        "access_totem", "#111827",
+        "gravel_road", "#94a3b8",
+        "trailhead", "#22c55e",
+        "trailend", "#ef4444",
+        "#a855f7"
+      ];
+    }
+
+    function popupShell({ title, subtitle = "", rows = [], actions = [] }) {
+      const htmlRows = rows.filter(r => r && r.value).map(r => `<div class="popup-row"><b>${r.label}</b><span>${r.value}</span></div>`).join("");
+      const htmlActions = actions.length ? `<div class="popup-actions">${actions.map(a => `<a class="ghost-link ${a.primary ? "cta" : ""}" href="${a.href}" target="_blank" rel="noopener">${a.label}</a>`).join("")}</div>` : "";
+      return `
+        <div>
+          <div class="popup-title">${title}</div>
+          ${subtitle ? `<div class="popup-sub">${subtitle}</div>` : ""}
+          ${htmlRows}
+          ${htmlActions}
+        </div>`;
+    }
+
+    function focusFeature(feature, sourceKind) {
+      const g = feature.geometry;
+      if (g.type === "Point") {
+        map.flyTo({ center: g.coordinates, zoom: 16.2, speed: 0.85 });
+      } else if (g.type === "LineString") {
+        const fc = { type: "FeatureCollection", features: [feature] };
+        fitTo(fc, 70);
+      }
+
+      if (sourceKind === "trail") {
+        map.getSource("selected-trail")?.setData(feature);
+      }
+    }
+
+    function clearTrailSelection() {
+      map.getSource("selected-trail")?.setData({ type: "FeatureCollection", features: [] });
+    }
+
+    function openTrailPopup(feature, lngLat) {
+      const props = feature.properties || {};
+      const coords = feature.geometry?.coordinates || [];
+      const center = midpointFromLineString(coords);
+      const trailId = props.trail_id || "";
+      const trailName = props.name || "Sendero";
+      const rows = [
+        { label: "Nombre", value: trailName },
+        { label: "ID", value: trailId },
+        { label: "Color", value: props.color || "—" }
+      ];
+      const actions = [
+        { label: "Cómo llegar", href: toGoogleMapsLink(center), primary: true },
+        { label: "Abrir QR trail", href: `${window.location.origin}${window.location.pathname}?trail=${encodeURIComponent(trailId)}` }
+      ];
+
+      new maplibregl.Popup({ closeButton: true, closeOnClick: true })
+        .setLngLat(lngLat)
+        .setHTML(popupShell({ title: trailName, subtitle: "Sendero del parque", rows, actions }))
+        .addTo(map);
+    }
+
+    function openPointPopup(feature, lngLat, typeLabel) {
+      const props = feature.properties || {};
+      const coords = feature.geometry?.coordinates || ACCESS_COORDS;
+      const rows = Object.entries(props)
+        .filter(([k,v]) => v !== null && v !== undefined && v !== "")
+        .slice(0, 8)
+        .map(([k,v]) => ({ label: k, value: String(v) }));
+      const actions = [
+        { label: "Cómo llegar", href: toGoogleMapsLink(coords), primary: true }
+      ];
+      const qrKey = props.zone_id || props.poi_id;
+      if (qrKey) {
+        const qp = props.zone_id ? `zone=${encodeURIComponent(props.zone_id)}` : `poi=${encodeURIComponent(props.poi_id)}`;
+        actions.push({ label: "Abrir link directo", href: `${window.location.origin}${window.location.pathname}?${qp}` });
+      }
+      new maplibregl.Popup({ closeButton: true, closeOnClick: true })
+        .setLngLat(lngLat)
+        .setHTML(popupShell({ title: props.name || typeLabel, subtitle: typeLabel, rows, actions }))
+        .addTo(map);
+    }
+
+    function selectByParam(fc, key, value) {
+      if (!value) return null;
+      return fc.features.find(f => String(f.properties?.[key] || "").toLowerCase() === String(value).toLowerCase()) || null;
+    }
+
+    map.on("load", async () => {
+      const [zones, trails, poi] = await Promise.all([
+        loadGeoJSON(`${DATA_BASE}/zones.geojson`),
+        loadGeoJSON(`${DATA_BASE}/trails.geojson`),
+        loadGeoJSON(`${DATA_BASE}/poi.geojson`),
+      ]);
+
+      map.addSource("zones", { type: "geojson", data: zones });
+      map.addSource("trails", { type: "geojson", data: trails });
+      map.addSource("poi", { type: "geojson", data: poi });
+      map.addSource("selected-trail", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] }
+      });
+
+      map.addLayer({
+        id: "trails-line",
+        type: "line",
+        source: "trails",
+        paint: {
+          "line-width": 3,
+          "line-opacity": 0.48,
+          "line-color": trailColorExpr(["get", "color"])
+        }
+      });
+
+      map.addLayer({
+        id: "selected-trail-line",
+        type: "line",
+        source: "selected-trail",
+        paint: {
+          "line-width": 6,
+          "line-opacity": 0.98,
+          "line-color": trailColorExpr(["get", "color"])
+        }
+      });
+
+      map.addLayer({
+        id: "zones-circle",
+        type: "circle",
+        source: "zones",
+        paint: {
+          "circle-radius": 6,
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#111827",
+          "circle-color": zoneColorExpr(),
+          "circle-opacity": 0.95
+        }
+      });
+
+      map.addLayer({
+        id: "zones-label",
+        type: "symbol",
+        source: "zones",
+        layout: {
+          "text-field": [
+            "match",
+            ["get", "zone_type"],
+            "parking", "🅿",
+            "access_totem", "⬢",
+            "gravel_road", "•",
+            "trailhead", "▶",
+            "trailend", "■",
+            "●"
+          ],
+          "text-size": 12,
+          "text-offset": [0, 0],
+          "text-allow-overlap": true
+        },
+        paint: { "text-color": "#ffffff" }
+      });
+
+      map.addLayer({
+        id: "poi-circle",
+        type: "circle",
+        source: "poi",
+        paint: {
+          "circle-radius": 5,
+          "circle-stroke-width": 1.5,
+          "circle-stroke-color": "#111827",
+          "circle-color": [
+            "match",
+            ["get", "style"],
+            "punto-infra", "#f59e0b",
+            "punto-cruce", "#3b82f6",
+            "punto-mirador", "#22c55e",
+            "#64748b"
+          ],
+          "circle-opacity": 0.92
+        }
+      });
+
+      map.addLayer({
+        id: "poi-label",
+        type: "symbol",
+        source: "poi",
+        layout: {
+          "text-field": [
+            "match",
+            ["get", "style"],
+            "punto-infra", "⚑",
+            "punto-cruce", "✚",
+            "punto-mirador", "▲",
+            "•"
+          ],
+          "text-size": 11,
+          "text-allow-overlap": true
+        },
+        paint: { "text-color": "#ffffff" }
+      });
+
+      map.on("click", "zones-circle", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        clearTrailSelection();
+        focusFeature(f, "zone");
+        openPointPopup(f, e.lngLat, "Zona georreferenciada");
+      });
+
+      map.on("click", "trails-line", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        focusFeature(f, "trail");
+        openTrailPopup(f, e.lngLat);
+      });
+
+      map.on("click", "poi-circle", (e) => {
+        const f = e.features?.[0];
+        if (!f) return;
+        clearTrailSelection();
+        focusFeature(f, "poi");
+        openPointPopup(f, e.lngLat, "Punto de interés");
+      });
+
+      ["zones-circle", "trails-line", "poi-circle"].forEach(layer => {
+        map.on("mouseenter", layer, () => map.getCanvas().style.cursor = "pointer");
+        map.on("mouseleave", layer, () => map.getCanvas().style.cursor = "");
+      });
+
+      fitTo(trails);
+
+      const trailParam = params.get("trail");
+      const zoneParam = params.get("zone");
+      const poiParam = params.get("poi");
+      const targetTrail = selectByParam(trails, "trail_id", trailParam);
+      const targetZone = selectByParam(zones, "zone_id", zoneParam);
+      const targetPoi = selectByParam(poi, "poi_id", poiParam);
+
+      if (targetTrail) {
+        focusFeature(targetTrail, "trail");
+        openTrailPopup(targetTrail, midpointFromLineString(targetTrail.geometry.coordinates));
+      } else if (targetZone) {
+        focusFeature(targetZone, "zone");
+        openPointPopup(targetZone, targetZone.geometry.coordinates, "Zona georreferenciada");
+      } else if (targetPoi) {
+        focusFeature(targetPoi, "poi");
+        openPointPopup(targetPoi, targetPoi.geometry.coordinates, "Punto de interés");
+      }
+    });
+
+    const btnReset = document.getElementById("btnReset");
+    const btnZones = document.getElementById("btnZones");
+    const btnTrails = document.getElementById("btnTrails");
+    const btnPoi = document.getElementById("btnPoi");
+    const btnGps = document.getElementById("btnGps");
+    const btnCloseCard = document.getElementById("btnCloseCard");
+    const welcomeCard = document.getElementById("welcomeCard");
+
+    function setLayerVisibility(layerId, visible) {
+      map.setLayoutProperty(layerId, "visibility", visible ? "visible" : "none");
+    }
+
+    function toggleLayer(btn, ids) {
+      const vis = map.getLayoutProperty(ids[0], "visibility");
+      const nextVisible = vis === "none";
+      ids.forEach(id => setLayerVisibility(id, nextVisible));
+      btn.classList.toggle("active", nextVisible);
+    }
+
+    btnReset.onclick = () => {
+      clearTrailSelection();
+      map.flyTo({ center: INITIAL_CENTER, zoom: INITIAL_ZOOM, speed: 0.9 });
+      setTimeout(() => {
+        try {
+          Promise.all([
+            fetch(`${DATA_BASE}/trails.geojson`).then(r => r.json())
+          ]).then(([trails]) => fitTo(trails));
+        } catch (e) {}
+      }, 250);
+    };
+    btnZones.onclick = () => toggleLayer(btnZones, ["zones-circle", "zones-label"]);
+    btnTrails.onclick = () => toggleLayer(btnTrails, ["trails-line", "selected-trail-line"]);
+    btnPoi.onclick = () => toggleLayer(btnPoi, ["poi-circle", "poi-label"]);
+    btnGps.onclick = () => geolocate.trigger();
+    btnCloseCard.onclick = () => welcomeCard.style.display = "none";
+  </script>
+</body>
+</html>
